@@ -22,7 +22,8 @@ STRANDS = dict(term=24, file=40, app=16, pack=26, sys=8)     # asosiy tolalar ch
 SPIN = .13           # aylanish tezligi: to‘liq aylanish taxminan 48 soniya
 FRESH = 20          # yangi shox necha soniya yorug‘ turadi
 TINTS = {"term": (40, 214, 160), "file": (150, 220, 70), "app": (52, 220, 96), "pack": (96, 206, 84), "sys": (70, 222, 190), "btn": (120, 240, 170), "wave": (70, 226, 236), "ring": (226, 190, 84), "vpn": (178, 128, 255)}
-HEART, MIXES = (206, 255, 132), 6     # tana o‘rtasidagi nur; undan bo‘lim rangiga silliq o‘tadi
+HEART, MIXES = (236, 236, 128), 6     # tana o‘rtasidagi oltin nur; undan bo‘lim rangiga silliq o‘tadi
+TIP = (150, 255, 226)                  # shox uchidagi tiniq nur
 #          kalit    nomi          balandlik, uzunlik, ko‘tarilish (daraja)
 LAYOUT = (("term", "TERMINALLAR", .40, .37, 34), ("sys", "TIZIM", .55, .35, 40), ("file", "FAYLLAR", .70, .39, 48),
           ("app", "ILOVALAR", .86, .34, 56), ("pack", "PAKETLAR", 1.0, .15, 82))
@@ -42,6 +43,23 @@ def shades(tint):
 
 
 SHADE = {k: [shades(tuple(a + (b - a) * m / (MIXES - 1) * .85 for a, b in zip(c, HEART))) for m in range(MIXES)] for k, c in TINTS.items()}
+for _k, _c in TINTS.items():             # manfiy bosqichlar: bo‘lim rangidan uchdagi tiniq nurga
+    SHADE[_k] += [shades(tuple(a + (b - a) * m / 3 * .62 for a, b in zip(_c, TIP))) for m in (3, 2, 1)]
+
+
+def night(band, halo, aurora, violet):
+    """Katak foni: daraxt nuri (pastda oltin, tepada zumrad) va qutb shafag‘i."""
+    key = band, halo, aurora, violet
+    if key not in NIGHT:
+        f = band / 5
+        tree = [a + (b - a) * f for a, b in zip((12, 60, 38), (44, 58, 20))]
+        sky = [a + (b - a) * violet / 3 for a, b in zip((6, 56, 46), (46, 26, 84))]
+        g, a = (halo / 11) ** 1.35, aurora / 11
+        NIGHT[key] = "\x1b[48;2;%d;%d;%dm" % tuple(round(p + q * g + z * a) for p, q, z in zip((4, 10, 7), tree, sky))
+    return NIGHT[key]
+
+
+NIGHT = {}
 PALE, SOFT = "\x1b[38;2;226;255;216m", "\x1b[38;2;104;190;128m"
 clean = lambda s: "".join(c if c.isprintable() else "?" for c in s)
 
@@ -500,10 +518,11 @@ class Tree:
         w, h, cols, n = self.w, self.h, self.cols, self.cols * self.rows
         full, cx, top, half = self.full, self.cx, self.top, self.half
         mask, glow, tint, blend = [0] * n, [0.0] * n, [None] * n, [0] * n
+        self.angle = time.monotonic() * SPIN      # kirish animatsiyasi bilan bir xil burchak
         beat = .5 + .5 * math.sin(t * 1.3)        # yurak urishi
         self.owner = owner = [None] * n
         sin, cos, amp = math.sin, math.cos, w * .006
-        ca, sa, tilt, wide = cos(t * SPIN), sin(t * SPIN), self.TILT, w * .42
+        ca, sa, tilt, wide = cos(self.angle), sin(self.angle), self.TILT, w * .42
         sway = lambda x, y, f: (x + amp * f * (sin(t * .9 + y * .035) + .45 * sin(t * 1.9 + x * .06)), y + amp * .4 * f * sin(t * .8 + x * .05))
         open_to = opened * h * .55 - (h * .3 if t < 4 else -h * .3)
         exp, reach = math.exp, h * 1.15
@@ -555,7 +574,7 @@ class Tree:
                     wave = 0 if still else sin((d - t * speed) * 6.283 / (h * .7) + phase)
                     v = boost or light * lum + (.42 * wave ** 10 if wave > 0 else 0)
                     near = 1 - abs(d - h * .13) / (h * .46)
-                    mixed = int(max(0, near) ** 1.2 * (MIXES - .01))
+                    mixed = int(max(0, near) ** 1.2 * (MIXES - .01)) if near > 0 or sec == "btn" else -int(min(3, (d / h - .62) * 6)) if d > h * .62 else 0
                     if 0 <= d < h * .3 and not boost and abs(x - cx) < half * 3:      # poya ichidagi nur
                         v += (.05 + .12 * beat) * max(0, 1 - abs(d - h * .14) / (h * .15))
                     if dim:
@@ -587,7 +606,7 @@ class Tree:
                         c = (iy + b >> 2) * cols + (ix + a >> 1)
                         mask[c] |= BIT[iy + b & 3][ix + a & 1]
                         if v > glow[c]:
-                            glow[c], tint[c], owner[c], blend[c] = v, sec, key, 3
+                            glow[c], tint[c], owner[c], blend[c] = v, sec, key, -3
         # ikki oqim daraxtni aylanib ko‘tariladi: oltin = protsessor, moviy = internet (tezligi haqiqiy yuklamadan)
         for n, (key, hue) in enumerate((("sys:cpu", "ring"), ("sys:net", "wave"))):
             item = live.get(key)
@@ -599,7 +618,7 @@ class Tree:
                 f = i / 150
                 comet = (f * 3 - self.flow[n] * 3) % 1
                 v = (.16 + .84 * max(0, comet - .55) / .45) * math.sin(f * math.pi) ** .5 * (.5 + .5 * min(1, load * 2)) * (1 - .6 * dim)
-                a = f * 9.5 + n * math.pi + t * SPIN
+                a = f * 9.5 + n * math.pi + self.angle
                 r = half * 2.2 + w * .40 * math.sin(f * 1.75) ** 1.6
                 far = sin(a) * r
                 x, y = cx + cos(a) * r, self.base - (self.base - h * .05) * f + far * tilt
@@ -644,6 +663,9 @@ class Tree:
                                 mask[c] |= BIT[int(y) & 3][int(x) & 1]
                                 glow[c], tint[c], blend[c] = max(glow[c], .62 * fade), "vpn" if source == "vpn" else "wave", 0
         chars = [chr(0x2800 + m) if m else " " for m in mask]
+        self.beats = getattr(self, "beats", -1) + 1
+        if self.beats % 3 == 0:                          # fon sekin o‘zgaradi, har uchinchi kadrda yetarli
+            self.back = self.halo(glow, t, dim)
         color = [SHADE[s][b][max(0, min(LEVELS - 1, int(g * (LEVELS - 1))))] if s else "" for s, g, b in zip(tint, glow, blend)]
         # yozuvlar: chiziqlar orasida o‘ziga joy ochadi
         whole = any(l[4].startswith("bolim:") for l in self.labels)
@@ -699,17 +721,20 @@ class Tree:
                 for x, ch in enumerate(" " + s + " "):
                     c = (row + y) * cols + left + 6 + x
                     chars[c], color[c] = ch, col
-        out = []
+        out, half2 = [], (cols + 1) // 2
         for r in range(self.rows):
-            line, last = [], None
+            line, last, ground, under = [], None, "", self.back[r * half2:(r + 1) * half2]
             for c in range(r * cols, (r + 1) * cols):
+                if c - r * cols & 1 == 0 and under[c - r * cols >> 1] != ground:
+                    ground = under[c - r * cols >> 1]
+                    line.append(ground or "\x1b[49m")
                 if chars[c] != " " and color[c] != last:
                     if last and last.startswith("\x1b[1m") and not color[c].startswith("\x1b[22"):
                         line.append("\x1b[22m")
                     last = color[c]
                     line.append(last)
                 line.append(chars[c])
-            out.append("".join(line) + "\x1b[22m")
+            out.append("".join(line) + "\x1b[22;49m")
         return out
 
     def globe(self, t, vpn, chars, color):
@@ -759,6 +784,38 @@ class Tree:
             for j, ch in enumerate(" " + s + " " if s else ""):
                 c = r * cols + c0 - 1 + j
                 chars[c], color[c] = ch, "\x1b[1m" + PALE if i == 0 else "\x1b[22m" + SHADE["vpn"][0][17]
+
+    def halo(self, glow, t, dim):
+        """Har katak foni: chiziqlar atrofidagi yumshoq nur va osmondagi shafaq."""
+        cols, half = self.cols, (self.cols + 1) // 2
+        g = []
+        for r in range(self.rows):
+            row = glow[r * cols:(r + 1) * cols] + [0]
+            g += [a + b for a, b in zip(row[0:half * 2:2], row[1:half * 2:2])]
+        n = half * self.rows
+        for step in (1, 1, 2, half, half, half * 2):       # ketma-ket yumshatish: avval yon tomonga, keyin tik
+            pad = [0] * step
+            g = [(a + b + b + c) * .25 for a, b, c in zip((pad + g)[:n], g, g[step:] + pad)]
+        lit, high = .95 * (1 - .7 * dim), int(self.h / 4 * .66)
+        sky = []
+        for x in range(half):
+            k = x / half * 6.3
+            w = math.sin(k * 1.1 + 1.6 * math.sin(k * .45 + t * .11) + t * .13)
+            edge = min(1, (x + .5) / 9, (half - x - .5) / 9)      # oyna chetida silliq so‘nadi
+            sky.append((edge * edge * (3 - 2 * edge) * (.12 + .88 * (.5 + .5 * w) ** 2 * (.8 + .2 * math.sin(k * 5 + t * .5))), int(1.5 + 1.49 * math.sin(k * .7 - t * .09)), .40 + .12 * math.sin(k * 1.7 + t * .2)))
+        out, last = [], self.rows - 1
+        for r in range(self.rows):
+            band, base, u = max(0, min(5, int((r * 4 / self.base - .35) * 9))), r * half, r / high
+            for x in range(half):
+                v = int(11.9 * (1 - math.exp(-g[base + x] * lit)))
+                a = 0
+                if u < 1:
+                    s, violet, peak = sky[x]
+                    if s > .06:                             # parda: pasti keskin, tepasi so‘nib boradi
+                        z = (u - peak) / (.24 if u > peak else .42)
+                        a = int(11.9 * s * math.exp(-z * z) * (1 - .8 * dim))
+                out.append(night(band, 11 if v > 11 else v, a, violet if a else 0) if v or a else "")
+        return out
 
     def chain(self, t, vpn, chars, color):
         """Daraxt ustida ketma-ket uchta VPN: signal daraxtdan chiqib, har globusdan navbat bilan o‘tadi."""

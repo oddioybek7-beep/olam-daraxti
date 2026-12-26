@@ -6,6 +6,9 @@ T=(tmux -L olam-daraxti -f "$dir/tmux.conf")
 # boshqa Claude yoki tmux ichidan ishga tushirilsa, uning o‘zgaruvchilari o‘tib ketmasin
 for v in $(compgen -e | grep -E '^(CLAUDE|TMUX)' || true); do unset "$v"; done
 
+# terminaldan chaqirilsa, animatsiya bilan shu oynaning o'zida ochiladi; aks holda yangi oyna
+if [ $# = 0 ] && [ -t 0 ] && [ -t 1 ]; then exec python3 -B "$dir/kirish.py"; fi
+
 if ! "${T[@]}" has-session -t =daraxt 2>/dev/null; then
   cd "$HOME"
   mid=$("${T[@]}" new-session -d -P -F '#{pane_id}' -s daraxt -x 200 -y 50 "exec python3 '$dir/daraxt.py'")

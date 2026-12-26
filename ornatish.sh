@@ -9,10 +9,10 @@ if [ ${#yoq[@]} -gt 0 ]; then
 fi
 mkdir -p "$D" "$BIN"
 install -m755 "$B/src/daraxt" "$B/src/daraxt.py" "$D/"
-install -m644 "$B/src/"{globus,ildiz,ochish,tugmalar}.py "$B/src/tmux.conf" "$D/"
+install -m644 "$B/src/"{globus,ildiz,kirish,ochish,tugmalar}.py "$B/src/tmux.conf" "$D/"
 cat > "$BIN/-a34" <<'E'
 #!/bin/sh
-# Terminalda  -a34  yozilsa, "Olam daraxti" terminali to'liq ekranda ochiladi
+# Terminalda  -a34  yozilsa, "Olam daraxti" animatsiya bilan shu terminalning o'zida ochiladi
 case "${TMUX:-}" in
   */olam-daraxti,*) echo "Siz allaqachon Olam daraxti ichidasiz."; exit 0 ;;
 esac

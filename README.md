@@ -4,11 +4,13 @@ Linux terminali ichida o'sadigan **tirik daraxt**. Har bir yashil chiziq haqiqiy
 
 *A living "world tree" for the Linux terminal: every branch is a real file, app, package or process. Python standard library + tmux, no other Python packages. The interface is in Uzbek.*
 
-![Daraxt](rasmlar/daraxt.png)
+![Kirish animatsiyasi](rasmlar/kirish.gif) ![Daraxt](rasmlar/daraxt.png)
 
 ## Nimasi bor
 
 - **O'rtada daraxt**, chapda oddiy va root terminal, o'ngda Claude va Gemini (`agy`) terminallari.
+- **Kirish animatsiyasi:** daraxt shu terminalning o'zida ildizdan o'sib chiqadi, keyin oynalar ikki yonga ochiladi.
+- **Yumshoq nur va qutb shafag'i** daraxt ortida sekin jilolanadi.
 - **Shoxlar ma'lumotga qarab o'sadi:** yangi fayl yaratilsa, yangi novda chiqadi.
 - **Bosilsa ochiladi:** rasm, video, hujjat va ilovalar o'z dasturida ochiladi. Skript va dastur *fayllari* hech qachon ishga tushirilmaydi, faqat ko'rsatiladi.
 - **Tugmalar ildizlarda:** Wi-Fi, Bluetooth, ovoz, mikrofon, yorug'lik, tungi nur, quvvat, qulflash, o'chirish.
@@ -32,6 +34,8 @@ Yangi terminal ochib yozing:
 -a34
 ```
 
+GNOME Terminal'da oyna o'zi to'liq ekranga o'tadi, chiqqaningizda asliga qaytadi. Animatsiyani istalgan tugma bilan o'tkazib yuborasiz.
+
 `claude` va `agy` o'rnatilmagan bo'lsa, o'ng tomonda oddiy terminal qoladi.
 
 ## Boshqarish
@@ -43,6 +47,7 @@ Yangi terminal ochib yozing:
 | G'ildirak | keyingi sahifa, ovoz, yorug'lik yoki VPN turi |
 | `Alt+strelka` | boshqa terminalga o'tish |
 | `Alt+F` | terminalni kattalashtirish |
+| `Alt+Z` | oddiy terminalga qaytish (daraxt orqada ishlab turadi) |
 | `Alt+Q` | hammasini yopish |
 | `Ctrl+Shift+Bo'sh joy` | VPN tugmasini ko'rsatish yoki yashirish |
 
@@ -89,6 +94,7 @@ gnome-extensions enable vpn-panel@local
 |---|---|
 | `src/daraxt` | oynalarni joylab ochadi (tmux) |
 | `src/daraxt.py` | daraxtning o'zi |
+| `src/kirish.py` | `-a34` kirish animatsiyasi |
 | `src/tugmalar.py` | ildizdagi tugmalar |
 | `src/globus.py` | VPN globusi |
 | `src/ochish.py` | fayl va ilovalarni ochish |
