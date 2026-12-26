@@ -7,7 +7,6 @@ Bo‘limni bosish uni ochadi, tanani yoki yuqoridagi yo‘lni bosish orqaga qayt
 """
 import math, os, random, re, select, signal, sys, termios, threading, time, tty, zlib
 
-import globus
 import ochish
 import tugmalar
 
@@ -21,7 +20,7 @@ LEVELS = 24
 STRANDS = dict(term=24, file=40, app=16, pack=26, sys=8)     # asosiy tolalar chegarasi
 SPIN = .13           # aylanish tezligi: to‘liq aylanish taxminan 48 soniya
 FRESH = 20          # yangi shox necha soniya yorug‘ turadi
-TINTS = {"term": (40, 214, 160), "file": (150, 220, 70), "app": (52, 220, 96), "pack": (96, 206, 84), "sys": (70, 222, 190), "btn": (120, 240, 170), "wave": (70, 226, 236), "ring": (226, 190, 84), "vpn": (178, 128, 255)}
+TINTS = {"term": (40, 214, 160), "file": (150, 220, 70), "app": (52, 220, 96), "pack": (96, 206, 84), "sys": (70, 222, 190), "btn": (120, 240, 170), "wave": (70, 226, 236), "ring": (226, 190, 84)}
 HEART, MIXES = (236, 236, 128), 6     # tana o‘rtasidagi oltin nur; undan bo‘lim rangiga silliq o‘tadi
 TIP = (150, 255, 226)                  # shox uchidagi tiniq nur
 #          kalit    nomi          balandlik, uzunlik, ko‘tarilish (daraja)
@@ -308,7 +307,7 @@ class Tree:
 
     TILT = .16       # yuqoridan biroz qaralgandagi qiyalik
 
-    def __init__(self, cols, rows, sections, section=None, items=None, flow=None, flow_t=0, sky=False):
+    def __init__(self, cols, rows, sections, section=None, items=None, flow=None, flow_t=0):
         self.flow, self.flow_t = flow or [0.0, 0.0], flow_t
         self.cols, self.rows = cols, rows
         self.w = cols * 2
@@ -322,20 +321,9 @@ class Tree:
             self.focus(section, items)
         else:
             self.whole(sections)
-        self.sky = 0
-        if sky and not section and rows >= 40:
-            self.lower(int(rows * .215) * 4)
         self.pads_and_roots()
         rnd = random.Random(5)
         self.stars = [(rnd.randrange(self.w), rnd.randrange(int(self.h))) for _ in range(46)]
-
-    def lower(self, sky):
-        """Tepada uchta VPN globusiga joy ochadi: daraxt yergacha bir tekis pasayadi."""
-        self.sky, k = sky, (self.base - sky) / self.base
-        fit = lambda y: self.base - (self.base - y) * k if y < self.base else y
-        self.lines = [([(x, fit(y), f, d, lum, z) for x, y, f, d, lum, z in pts], *rest) for pts, *rest in self.lines]
-        self.labels = [(l[0], fit(l[1]), *l[2:]) for l in self.labels]
-        self.top = fit(self.top)
 
     def pads_and_roots(self):
         """Har tugma ildiz uchida: ildiz tanadan uning belgisigacha boradi."""
@@ -513,7 +501,7 @@ class Tree:
                 pts.append((x + sign * size * .55 * v, y + side * size * (v - .3 * v * v), 0, d + size * v, 1, None))
             self.add(k, pts, .34, sec)
 
-    def frame(self, t, opened, born, picked, live, surge=None, dim=0, source="wifi", vpn=None):
+    def frame(self, t, opened, born, picked, live, surge=None, dim=0):
         """surge: internet ulanganidan beri o‘tgan soniya; dim: 0..1 internet yo‘q, daraxt so‘ngan."""
         w, h, cols, n = self.w, self.h, self.cols, self.cols * self.rows
         full, cx, top, half = self.full, self.cx, self.top, self.half
@@ -555,7 +543,7 @@ class Tree:
                     x, y = sway(x, y, flex)
                 crest = 0
                 if surge is not None:
-                    if key == "btn:" + source:          # nur ildizdan tanaga kiradi
+                    if key == "btn:wifi":          # nur ildizdan tanaga kiradi
                         z = (d + h * .34 - surge / .9 * h * .34) / (h * .07)
                         crest = exp(-z * z) + (.55 * tail if z < 0 else 0)
                     elif front > 0:
@@ -583,7 +571,7 @@ class Tree:
                     if crest > .05:
                         v += crest * .75
                         if crest > .22:
-                            hue, mixed = "vpn" if source == "vpn" else "wave", 0 if crest < .8 else 1
+                            hue, mixed = "wave", 0 if crest < .8 else 1
                     dx, dy = x - px, y - py
                     m = int(max(abs(dx), abs(dy))) + 1
                     dx /= m
@@ -661,7 +649,7 @@ class Tree:
                             c = (int(y) >> 2) * cols + (int(x) >> 1)
                             if owner[c] is None:
                                 mask[c] |= BIT[int(y) & 3][int(x) & 1]
-                                glow[c], tint[c], blend[c] = max(glow[c], .62 * fade), "vpn" if source == "vpn" else "wave", 0
+                                glow[c], tint[c], blend[c] = max(glow[c], .62 * fade), "wave", 0
         chars = [chr(0x2800 + m) if m else " " for m in mask]
         self.beats = getattr(self, "beats", -1) + 1
         if self.beats % 3 == 0:                          # fon sekin o‘zgaradi, har uchinchi kadrda yetarli
@@ -692,11 +680,6 @@ class Tree:
                     chars[c] = ch
                     color[c] = "\x1b[1m" + PALE if 0 < j <= bold else "\x1b[22m" + SHADE[sec][0][16]
                     owner[c] = key
-        if vpn is not None and "vpn" in self.pads:
-            if vpn["hops"] and self.sky:
-                self.chain(t, vpn, chars, color)
-            elif not vpn["hops"]:
-                self.globe(t, vpn, chars, color)
         for key, (left, row, wide) in self.pads.items():
             item = live.get("btn:" + key)
             if item is None:
@@ -737,54 +720,6 @@ class Tree:
             out.append("".join(line) + "\x1b[22;49m")
         return out
 
-    def globe(self, t, vpn, chars, color):
-        """O‘ng yuqoridagi yer shari, tagida holat yozuvi va tugmaga tushayotgan signal."""
-        cols, state = self.cols, vpn["state"]
-        R = min(20, self.w * .115, self.h * .11)
-        gx, gy = self.w - R * 1.28 - 3, R * 1.25 + 7
-        far, home, age = vpn["far"], vpn["home"], time.monotonic() - vpn["since"]
-        bits, best = {}, {}
-
-        def put(x, y, v, hue):
-            c = (int(y) >> 2) * cols + (int(x) >> 1)
-            if 0 <= int(x) < self.w and 0 <= int(y) < self.full:
-                bits[c] = bits.get(c, 0) | BIT[int(y) & 3][int(x) & 1]
-                if v > best.get(c, (0,))[0]:
-                    best[c] = v, hue
-
-        for r in range(int((gy - R) / 4), int((gy + R) / 4) + 1):          # shar orqasini tozalaydi
-            for c in range(int((gx - R) / 2), min(cols, int((gx + R) / 2) + 1)):
-                if math.hypot(c * 2 + 1 - gx, r * 4 + 2 - gy) < R + 1:
-                    chars[r * cols + c] = " "
-        fade = min(1, vpn.get("shown", 9) / .8)
-        for x, y, v, hue in globus.dots(t, home, far, state, age):
-            put(gx + x * R * fade, gy + y * R * fade, v, hue)
-        pad = self.pads["vpn"]
-        x1, y1, y0 = pad[0] * 2 + 6, pad[1] * 4 - 3, gy + R + 16
-        if state in ("Connected", "Connecting"):                            # signal globusdan tugmaga
-            for i in range(90):
-                f = i / 90
-                run = (f - t * (.5 if state == "Connected" else .9)) % .2 / .2
-                if run < .45:
-                    x = gx + (x1 - gx) * f * f + math.sin(f * math.pi) * R * .9
-                    put(min(self.w - 2, x), y0 + (y1 - y0) * f, .25 + .7 * (run / .45), "vpn")
-        for c, m in bits.items():
-            v, hue = best[c]
-            old = ord(chars[c]) - 0x2800
-            chars[c] = chr(0x2800 + (m | (old if 0 < old < 256 else 0)))
-            color[c] = SHADE[hue][0][max(0, min(LEVELS - 1, int(v * (LEVELS - 1))))]
-        name = far[1] if far else ""
-        lines = {"Connected": ("signal: " + name if name else "ulangan", vpn["via"] + " orqali" if vpn["via"] else ""),
-                 "Connecting": ("ulanmoqda" + "." * (int(t * 3) % 4), vpn["via"]),
-                 "Disconnected": ("VPN uzilgan", home[1] if home else "")}.get(state, ("VPN javob bermayapti" if state == "" and age > 6 else "", ""))
-        for i, s in enumerate(lines):
-            s = clean(s)[:26]
-            c0 = max(1, min(cols - len(s) - 1, int(gx / 2 - len(s) / 2)))
-            r = int((gy + R * 1.1) / 4) + 1 + i
-            for j, ch in enumerate(" " + s + " " if s else ""):
-                c = r * cols + c0 - 1 + j
-                chars[c], color[c] = ch, "\x1b[1m" + PALE if i == 0 else "\x1b[22m" + SHADE["vpn"][0][17]
-
     def halo(self, glow, t, dim):
         """Har katak foni: chiziqlar atrofidagi yumshoq nur va osmondagi shafaq."""
         cols, half = self.cols, (self.cols + 1) // 2
@@ -816,55 +751,6 @@ class Tree:
                         a = int(11.9 * s * math.exp(-z * z) * (1 - .8 * dim))
                 out.append(night(band, 11 if v > 11 else v, a, violet if a else 0) if v or a else "")
         return out
-
-    def chain(self, t, vpn, chars, color):
-        """Daraxt ustida ketma-ket uchta VPN: signal daraxtdan chiqib, har globusdan navbat bilan o‘tadi."""
-        cols, hops, now = self.cols, vpn["hops"], time.monotonic()
-        R = min(self.sky * .30, self.w * .105)
-        gy = R + 3
-        xs = [self.w * (i + .5) / len(hops) for i in range(len(hops))]
-        bits, best = {}, {}
-
-        def put(x, y, v, hue):
-            if 0 <= int(x) < self.w and 0 <= int(y) < self.full:
-                c = (int(y) >> 2) * cols + (int(x) >> 1)
-                bits[c] = bits.get(c, 0) | BIT[int(y) & 3][int(x) & 1]
-                if v > best.get(c, (0,))[0]:
-                    best[c] = v, hue
-
-        def flow(a, b, bend, on):
-            """a dan b ga oqayotgan signal; hali ulanmagan qism xira nuqtalar bo‘lib turadi."""
-            n = int(math.dist(a, b) * 1.4) + 8
-            for i in range(n + 1):
-                f = i / n
-                run = (f - t * .7) % .34 / .34
-                v = .25 + .75 * run ** 2 if on else .22 if i % 5 == 0 else 0
-                if v:
-                    put(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - bend * math.sin(f * math.pi), v, "vpn")
-
-        fade = min(1, vpn.get("shown", 9) / .8)
-        flow((self.cx - 4, self.sky + 10), (xs[0] + R * .75, gy + R * .85), -3, hops[0]["ok"])
-        for i in range(1, len(hops)):
-            flow((xs[i - 1] + R + 2, gy), (xs[i] - R - 3, gy), 5, hops[i]["ok"])
-        turn, home = True, vpn["home"]
-        for i, h in enumerate(hops):
-            state = "Connected" if h["ok"] else "Connecting" if turn else "Disconnected"
-            for x, y, v, hue in globus.dots(t + i, home, h["far"], state, now - h["since"]):
-                put(xs[i] + x * R * fade, gy + y * R * fade, v * (1 if h["ok"] or turn else .55), hue)
-            turn, home = turn and h["ok"], h["far"] or home
-            name = h["far"][1] if h["far"] else "ulangan" if h["ok"] else "ulanmoqda" + "." * (int(t * 3) % 4) if state == "Connecting" else "navbatda"
-            for j, s in enumerate((f"{i + 1}. {h['name']}", clean(name))):
-                s = s[:int(cols / len(hops)) - 3]
-                c0, r = max(1, int(xs[i] / 2 - len(s) / 2)), int((gy + R) / 4) + 1 + j
-                for k, ch in enumerate(" " + s + " "):
-                    c = r * cols + c0 - 1 + k
-                    chars[c], color[c] = ch, "\x1b[1m" + PALE if j == 0 else "\x1b[22m" + SHADE["vpn" if h["ok"] else "sys"][0][18 if h["ok"] else 11]
-        for c, m in bits.items():
-            old = ord(chars[c]) - 0x2800
-            if chars[c] == " " or 0 < old < 256:
-                chars[c] = chr(0x2800 + (m | (old if 0 < old < 256 else 0)))
-                v, hue = best[c]
-                color[c] = SHADE[hue][0][max(0, min(LEVELS - 1, int(v * (LEVELS - 1))))]
 
     def at(self, col, row):
         best, near = None, 9
@@ -903,12 +789,7 @@ class App:
         self.path, self.page, self.pages = [], 0, 1     # yo‘l: [bo‘lim, ichki kalit, ...]
         self.opened = 0
         self.picked, self.picked_at = None, -99
-        self.dirty, self.vpn_at, self.last_open = True, -99, (None, -99)
-
-    def toggle_vpn(self, t):
-        tugmalar.VPN_OPEN = not tugmalar.VPN_OPEN
-        self.vpn_at, self.dirty, self.picked = t, True, None
-        self.buttons.wake.set()
+        self.dirty, self.last_open = True, (None, -99)
 
     def go(self, path, t):
         self.path, self.page, self.picked, self.opened, self.dirty = path, 0, None, t, True
@@ -993,16 +874,12 @@ class App:
             tree, seen, known, born, live, old = None, None, None, {}, {}, []
             start, news, news_at = time.monotonic(), "", -99
             online, net_at, surge_at, first, dim = connected(), 0, None, True, 0.0
-            vpn_was, vpn_wave, had_sky = "", None, False
             while True:
                 now = time.monotonic()
                 t = now - start
                 size = os.get_terminal_size()
                 cols, rows = max(30, size.columns), max(12, size.lines - 2)
                 data = self.world.data
-                sky = tugmalar.VPN_OPEN and bool(self.buttons.vpn["hops"])       # uch qavatli VPN uchun daraxt tepasida joy
-                if sky != had_sky:
-                    had_sky, self.dirty = sky, True
                 resized = tree is None or (tree.cols, tree.rows) != (cols, rows)
                 if resized or self.dirty or data is not seen:
                     flow = (tree.flow, tree.flow_t) if tree else (None, 0)
@@ -1017,7 +894,7 @@ class App:
                         part = sorted(items[self.page * per:(self.page + 1) * per], key=lambda i: i.key)
                         tree = Tree(cols, rows, data[0], self.path[0], part, *flow)
                     else:
-                        tree = Tree(cols, rows, data[0], None, None, *flow, sky=sky)
+                        tree = Tree(cols, rows, data[0], None, None, *flow)
                     if data is not seen:
                         # yangi va yo‘qolgan narsalar
                         live = {}
@@ -1067,24 +944,13 @@ class App:
                     surge_at = t
                 first = first and t <= 4.5
                 dim += ((0 if online else 1) - dim) * (.10 if not online or surge_at is None or t - surge_at > 1.4 else 0)
-                surge, source, vpn = t - surge_at if surge_at is not None and t - surge_at < 6.6 else None, "wifi", None
-                if tugmalar.VPN_OPEN:                       # VPN ulanganda o‘z ildizidan binafsha to‘lqin
-                    vpn = dict(self.buttons.vpn, shown=t - self.vpn_at)
-                    if vpn["state"] != vpn_was:
-                        if vpn["state"] == "Connected" and vpn_was == "Connecting":
-                            vpn_wave = t
-                            news, news_at, self.picked = f"VPN ulandi: {vpn['far'][1] if vpn['far'] else ''} ({vpn['via']})" if not vpn["hops"] else "3 VPN ustma-ust ishlayapti: " + " → ".join(h["far"][1] if h["far"] else h["name"] for h in vpn["hops"]), t, None
-                        vpn_was = vpn["state"]
-                    if vpn_wave is not None and t - vpn_wave < 6.6:
-                        surge, source = t - vpn_wave, "vpn"
-                lines = tree.frame(t, t - self.opened, born, self.picked, live, surge, dim if dim > .01 else 0, source, vpn)
+                surge = t - surge_at if surge_at is not None and t - surge_at < 6.6 else None
+                lines = tree.frame(t, t - self.opened, born, self.picked, live, surge, dim if dim > .01 else 0)
                 chosen = live.get(self.picked) or tree.info.get(self.picked)
                 if self.path:
                     names = ["Daraxt", dict((l[0], l[1].capitalize()) for l in LAYOUT)[self.path[0]]]
                     names += [os.path.basename(k) if self.path[0] == "file" else live[k].name if k in live else k for k in self.path[1:]]
                     lines[0] = centre("‹ " + " › ".join(map(clean, names)), cols, PALE)
-                    if vpn and vpn["hops"]:                 # bo‘lim ichida zanjir bitta qatorda ko‘rinadi
-                        lines[1] = centre("   →   ".join(f"{h['name']} {h['far'][1] if h['far'] else '✓' if h['ok'] else '...'}" for h in vpn["hops"]), cols, SHADE["vpn"][0][18])
                 if chosen:
                     hint = tugmalar.HINT.get(self.picked[4:]) if chosen.kind == "tugma" else None
                     note = centre(f"{chosen.name}  {hint}" if hint else describe(chosen) + ("   yana bosing: ochiladi" if chosen.kind in ("fayl", "ilova") else ""), cols, PALE)
@@ -1108,8 +974,6 @@ class App:
                     got = os.read(fd, 4096)
                     if not got:
                         break
-                    if got.count(b"\x1b[24~") % 2:           # tmux Ctrl+Shift+Bo‘sh joyni shu belgiga aylantiradi
-                        self.toggle_vpn(t)
                     for b, x, y in re.findall(rb"\x1b\[<(\d+);(\d+);(\d+)M", got):
                         if b == b"0":
                             self.click(tree, int(x) - 1, int(y) - 1, t)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Olam daraxtini o'rnatadi. Root kerak emas. VPN alohida: vpn/tayyorlash.sh
+# Olam daraxtini o'rnatadi. Root kerak emas.
 set -euo pipefail
 [ "$(id -u)" != 0 ] || { echo "Oddiy foydalanuvchi sifatida ishga tushiring (sudo'siz)"; exit 1; }
 B=$(dirname "$(readlink -f "$0")"); D="$HOME/olam-daraxti"; BIN="$HOME/.local/bin"
@@ -9,7 +9,7 @@ if [ ${#yoq[@]} -gt 0 ]; then
 fi
 mkdir -p "$D" "$BIN"
 install -m755 "$B/src/daraxt" "$B/src/daraxt.py" "$D/"
-install -m644 "$B/src/"{globus,ildiz,kirish,ochish,tugmalar}.py "$B/src/tmux.conf" "$D/"
+install -m644 "$B/src/"{ildiz,kirish,ochish,tugmalar}.py "$B/src/tmux.conf" "$D/"
 cat > "$BIN/-a34" <<'E'
 #!/bin/sh
 # Terminalda  -a34  yozilsa, "Olam daraxti" animatsiya bilan shu terminalning o'zida ochiladi

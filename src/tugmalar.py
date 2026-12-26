@@ -1,40 +1,26 @@
 """Daraxt tagidagi tugmalar: holatni o‘qiydi, faqat bosilganda buyruq beradi."""
-import glob, json, os, shutil, subprocess, threading, time
-
-import globus
+import glob, os, shutil, subprocess, threading, time
 
 ENV = dict(os.environ, LC_ALL="C.UTF-8")
 SEARCH = os.environ.get("PATH", "") + ":/usr/sbin:/sbin"
 ORDER = ("wifi", "bt", "vol", "mic", "sun", "moon", "power", "lock", "off", "clock")
-UNITS = "/etc/systemd/system"
-VPN_STATUS = "/run/vpn-panel/status.json"      # hisobsiz VPN’lar (~/vpn-panel) holati
-VPN_MODES = {"uchlik": "3 VPN", "riseup": "Riseup", "riseup-fr": "Fransiya", "riseup-nl": "Niderland", "riseup-ca": "Kanada", "riseup-us": "AQSH",
-             "tor": "Tor", "warp": "WARP", "auto": "Avto"}
-VPN_NAMES = {"warp": "WARP", "riseup": "Riseup", "tor": "Tor", "uchlik": "3 VPN"}
-
-
-def installed():
-    """Faqat kompyuterga o‘rnatilgan VPN turlari tanlanadi."""
-    return [m for m in VPN_MODES if os.path.exists(f"{UNITS}/vpn-panel-{m}.service")] or list(VPN_MODES)
-VPN_OPEN = False         # Ctrl+Shift+Bo‘sh joy: VPN tugmasi soat o‘rnida ko‘rinadi yoki yashirinadi
-NAMES = dict(wifi="Wi-Fi", bt="Bluetooth", vpn="VPN", vol="Ovoz", mic="Mikrofon", sun="Yorug‘lik", moon="Tungi nur",
+NAMES = dict(wifi="Wi-Fi", bt="Bluetooth", vol="Ovoz", mic="Mikrofon", sun="Yorug‘lik", moon="Tungi nur",
              power="Quvvat", lock="Qulflash", off="O‘chirish", clock="Soat")
-HINT = dict(wifi="chap: yoqish/o‘chirish, o‘ng: tarmoqlar", bt="chap: yoqish/o‘chirish, o‘ng: qurilmalar", vpn="chap: ulash/uzish, g‘ildirak: 3 VPN, davlat yoki tur tanlash",
+HINT = dict(wifi="chap: yoqish/o‘chirish, o‘ng: tarmoqlar", bt="chap: yoqish/o‘chirish, o‘ng: qurilmalar",
             vol="chap: ovozsiz, g‘ildirak: balandlik", mic="chap: yoqish/o‘chirish", sun="g‘ildirak yoki chap: yorug‘lik",
             moon="chap: yoqish/o‘chirish", power="chap: tejamkor, muvozanat, kuchli", lock="ekranni qulflaydi", off="tasdiq oynasi chiqadi", clock="bugungi sana")
 
 
 def shown():
-    return ORDER[:-1] + ("vpn",) if VPN_OPEN else ORDER
+    return ORDER
 
 
-PANEL = dict(wifi="wifi", bt="bluetooth", vpn="network", vol="sound", mic="sound", sun="display", moon="display", power="power")
+PANEL = dict(wifi="wifi", bt="bluetooth", vol="sound", mic="sound", sun="display", moon="display", power="power")
 MONTHS = ("yan", "fev", "mart", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek")
 PROFILES = {"power-saver": "tejamkor", "balanced": "muvozanat", "performance": "kuchli"}
 ICONS = {k: v.split("/") for k, v in dict(          # 12 x 12 nuqta
     wifi="............/...######.../.##......##./#..........#/...######.../..#......#../............/.....##...../....#..#..../............/.....##...../.....##.....",
     bt=".....#....../.....##...../.....#.#..../..#..#..#.../...#.#.#..../....###...../....###...../...#.#.#..../..#..#..#.../.....#.#..../.....##...../.....#......",
-    vpn=".....##...../..###..###../.#........#./.#........#./.#......#.#./.#.....#..#./.#.#..#...#./.#..##....#./..#......#../...#....#.../....#..#..../.....##.....",
     vol=".....#....../....##...#../...#.#....#./####.#.#...#/#....#..#..#/#....#..#..#/#....#..#..#/#....#..#..#/####.#.#...#/...#.#....#./....##...#../.....#......",
     mic="....####..../....#..#..../....#..#..../....#..#..../.#..#..#..#./.#..#..#..#./.#..####..#./..#......#../...######.../.....##...../.....##...../...######...",
     sun=".....##...../.#...##...#./..#......#../....####..../...#....#.../##.#....#.##/##.#....#.##/...#....#.../....####..../..#......#../.#...##...#./.....##.....",
@@ -87,14 +73,12 @@ class Buttons(threading.Thread):
         super().__init__(daemon=True)
         self.state = {k: (0, "…") for k in ORDER}
         self.busy, self.note, self.wake = set(), "", threading.Event()
-        self.vpn = {"state": "", "far": None, "home": globus.here(), "since": time.monotonic(), "via": "", "hops": []}
-        self.mode, self.asked, self.said, self.sure, self.chosen = "riseup", -99, "", False, False
         self.lock = threading.Lock()
 
     def run(self):
         while True:
             self.state = self.read()
-            self.wake.wait(.8 if VPN_OPEN and self.vpn["state"] == "Connecting" else 3)
+            self.wake.wait(3)
             self.wake.clear()
 
     @staticmethod
@@ -105,39 +89,6 @@ class Buttons(threading.Thread):
         except (IndexError, ValueError):
             return 0, "yo‘q"
         return (0, "ovozsiz") if "MUTED" in out else (max(.15, min(1, v)), f"{v:.0%}")
-
-    def tunnel(self):
-        old, now = self.vpn, time.monotonic()
-        try:
-            with open(VPN_STATUS, encoding="utf-8") as f:
-                d = json.load(f)
-            word = "Connected" if d.get("state") == "connected" else "Connecting"
-        except (OSError, ValueError):
-            d, word = {}, "Connecting" if now - self.asked < 6 else "Disconnected"
-        if d.get("mode") in VPN_MODES:
-            self.mode, self.chosen = d["mode"], True
-        elif not self.chosen and "uchlik" in installed():         # o‘rnatilishi bilan asosiy tanlov bo‘ladi
-            self.mode = "uchlik"
-        far = globus.spot(d["loc"]) if word == "Connected" and d.get("loc") else None
-        error = d.get("error") or ""
-        if error and error != self.said:
-            self.note = "VPN: " + error[:60]
-        self.said = error
-        home = old["home"]
-        if word == "Disconnected" and not self.sure:              # soat mintaqasi adashishi mumkin, bir marta aniqlanadi
-            ok, out = run("mullvad", "status")
-            seen = globus.named(out) if ok and out.startswith("Disconnected") else None
-            home, self.sure = seen or home, seen is not None
-        via = VPN_NAMES.get((d.get("vpn") or "").split("-")[0], "")
-        chain = d.get("hops") or ([{"vpn": n} for n in ("warp", "riseup", "tor")] if word == "Connecting" and self.mode == "uchlik" else [])
-        hops, was = [], {h["name"]: h for h in old["hops"]}
-        for h in chain:
-            name, ok = VPN_NAMES.get(h.get("vpn"), ""), bool(h.get("ok"))
-            before = was.get(name)
-            hops.append({"name": name, "ok": ok, "far": globus.spot(h["loc"]) if ok and h.get("loc") else None,
-                         "since": before["since"] if before and before["ok"] == ok else now})
-        self.vpn = {"state": word, "far": far, "home": home, "via": via, "hops": hops, "since": old["since"] if old["state"] == word else now}
-        return {"Connected": (1, far[1] if far else "ulangan"), "Connecting": (.4, "ulanmoqda")}.get(word, (0, VPN_MODES[self.mode]))
 
     def read(self):
         s = {}
@@ -151,8 +102,6 @@ class Buttons(threading.Thread):
         blocked = soft_blocked("bluetooth")
         active = blocked is False and run("systemctl", "is-active", "bluetooth")[0]
         s["bt"] = (0, "yo‘q") if blocked is None else (1, "yoqilgan") if active else (0, "o‘chiq")
-        if VPN_OPEN:
-            s["vpn"] = self.tunnel()
         s["vol"], s["mic"] = self.audio("@DEFAULT_AUDIO_SINK@"), self.audio("@DEFAULT_AUDIO_SOURCE@")
         b = backlight()
         s["sun"] = (max(.15, b[1] / b[2]), f"{b[1] / b[2]:.0%}") if b else (0, "yo‘q")
@@ -166,13 +115,7 @@ class Buttons(threading.Thread):
 
     def press(self, key, step=0, panel=False):
         """step: g‘ildirak (+1/-1); panel: sozlama oynasi."""
-        if key == "clock" or key in self.busy or (step and key not in ("vol", "mic", "sun", "vpn")) or (panel and key not in PANEL):
-            return
-        if key == "vpn" and step and self.vpn["state"] == "Disconnected":      # ulanmagan paytda tanlov darhol almashadi
-            names = installed()
-            self.chosen = True
-            self.mode = names[(names.index(self.mode) + step) % len(names)]
-            self.state = dict(self.state, vpn=(0, VPN_MODES[self.mode]))
+        if key == "clock" or key in self.busy or (step and key not in ("vol", "mic", "sun")) or (panel and key not in PANEL):
             return
         self.busy.add(key)
         threading.Thread(target=self.work, args=(key, step, panel), daemon=True).start()
@@ -208,16 +151,6 @@ class Buttons(threading.Thread):
             if ok:
                 run("bluetoothctl", "power", "on")
             return ok, out
-        if key == "vpn":
-            if step:
-                names = installed()
-                self.chosen = True
-                self.mode = names[(names.index(self.mode) + step) % len(names)]
-            if on and not step:
-                self.asked = -99
-                return run("systemctl", "--no-ask-password", "stop", *(f"vpn-panel-{m}.service" for m in installed()), wait=30)
-            self.asked = time.monotonic()
-            return run("systemctl", "--no-ask-password", "start", f"vpn-panel-{self.mode}.service", wait=30)
         if key in ("vol", "mic"):
             target = "@DEFAULT_AUDIO_SINK@" if key == "vol" else "@DEFAULT_AUDIO_SOURCE@"
             if step:

@@ -16,7 +16,6 @@ if ! "${T[@]}" has-session -t =daraxt 2>/dev/null; then
   right=$("${T[@]}" split-window -h -l 45% -P -F '#{pane_id}' -t "$mid")
   root=$("${T[@]}" split-window -v -l 50% -P -F '#{pane_id}' -t "$left" "exec python3 '$dir/ildiz.py'")
   gem=$("${T[@]}" split-window -v -l 50% -P -F '#{pane_id}' -t "$right")
-  "${T[@]}" bind-key -n C-Space send-keys -t "$mid" F12      # Ctrl+Shift+Bo‘sh joy: VPN tugmasi
   "${T[@]}" set -p -t "$left" @nom "TERMINAL"
   "${T[@]}" set -p -t "$root" @nom "ROOT"
   "${T[@]}" set -p -t "$right" @nom "CLAUDE"
