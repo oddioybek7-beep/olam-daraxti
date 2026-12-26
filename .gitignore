@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+# shaxsiy kalitlar va yuklab olingan dasturlar hech qachon GitHub'ga chiqmaydi
+vpn/secrets/
+vpn/dl/
+*.pem
+*.key
+usque.json

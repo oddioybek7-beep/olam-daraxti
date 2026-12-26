@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Olam daraxti: chapda oddiy va root terminal, o‘rtada daraxt, o‘ngda Claude va Gemini
+set -eu
+dir=$(dirname "$(readlink -f "$0")")
+T=(tmux -L olam-daraxti -f "$dir/tmux.conf")
+# boshqa Claude yoki tmux ichidan ishga tushirilsa, uning o‘zgaruvchilari o‘tib ketmasin
+for v in $(compgen -e | grep -E '^(CLAUDE|TMUX)' || true); do unset "$v"; done
+
+if ! "${T[@]}" has-session -t =daraxt 2>/dev/null; then
+  cd "$HOME"
+  mid=$("${T[@]}" new-session -d -P -F '#{pane_id}' -s daraxt -x 200 -y 50 "exec python3 '$dir/daraxt.py'")
+  left=$("${T[@]}" split-window -h -b -l 31% -P -F '#{pane_id}' -t "$mid")
+  right=$("${T[@]}" split-window -h -l 45% -P -F '#{pane_id}' -t "$mid")
+  root=$("${T[@]}" split-window -v -l 50% -P -F '#{pane_id}' -t "$left" "exec python3 '$dir/ildiz.py'")
+  gem=$("${T[@]}" split-window -v -l 50% -P -F '#{pane_id}' -t "$right")
+  "${T[@]}" bind-key -n C-Space send-keys -t "$mid" F12      # Ctrl+Shift+Bo‘sh joy: VPN tugmasi
+  "${T[@]}" set -p -t "$left" @nom "TERMINAL"
+  "${T[@]}" set -p -t "$root" @nom "ROOT"
+  "${T[@]}" set -p -t "$right" @nom "CLAUDE"
+  "${T[@]}" set -p -t "$gem" @nom "GEMINI"
+  sleep 0.7
+  "${T[@]}" send-keys -t "$right" "claude" Enter
+  "${T[@]}" send-keys -t "$gem" "agy" Enter
+  for p in "$left" "$right" "$gem"; do      # exit qilinsa, oyna yopilmay qaytadan ochiladi
+    "${T[@]}" set-option -p -t "$p" remain-on-exit on
+    "${T[@]}" set-hook -p -t "$p" pane-died "respawn-pane -k -t $p"
+  done
+  "${T[@]}" select-pane -t "$left"
+fi
+[ "${1:-}" = "--faqat-tayyorla" ] && exit 0
+if [ "${1:-}" = "--shu-yerda" ]; then exec "${T[@]}" attach -t =daraxt; fi
+exec gnome-terminal --full-screen --title "Olam daraxti" -- "${T[@]}" attach -t =daraxt
